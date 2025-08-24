@@ -111,6 +111,7 @@ SEGDAT: DB 0EEH,028H,0CDH,06DH,02BH,067H,0E7H,02CH
 ## Startup / Main Loop
 
 ```
+
 RESET (0000) 
    |
    v
