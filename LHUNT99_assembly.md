@@ -109,6 +109,7 @@ SEGDAT: DB 0EEH,028H,0CDH,06DH,02BH,067H,0E7H,02CH
 # LHUNT99 (Z80) — ASCII Flow Chart
 
 ## Startup / Main Loop
+
 ```
 RESET (0000) 
    |
@@ -184,9 +185,12 @@ RESET (0000)
    '------------------------------------ back to MAINLP
 
    (Display refresh runs inside calls: CALDIS/CDIS/DISPMP etc.)
+
 ```
 
+
 ## INT (0038) — Hit Detection / Start-on-First-INT
+
 ```
 INT ->
 +-----------------------------+
