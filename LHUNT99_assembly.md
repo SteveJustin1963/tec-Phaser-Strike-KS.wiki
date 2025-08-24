@@ -105,3 +105,160 @@ SEGDAT: DB 0EEH,028H,0CDH,06DH,02BH,067H,0E7H,02CH
 
 ```
 
+# ////
+Here’s a compact ASCII flow chart of the LHUNT99 Z80 firmware. It shows the three big paths: **startup/main loop**, **INT hit handler**, and **NMI timer**.
+
+```
+RESET (0000) 
+   |
+   v
++-----------------------------+
+| START                      |
+| - DI, set SP               |
+| - Clear RAM (08D0..32h)    |
+| - Read DIPs: P5DATA,P6DATA |
+| - Set MAGS,SHEL,ID,CODE    |
+| - Set TIME (per DIPs)      |
+| - IM 1, EI                 |
++-----------------------------+
+   |
+   v
++-----------------------------+
+| Wait for RUNING==1          |
+| (set on first INT)          |
++-----------------------------+
+   |
+   v
++-----------------------------+
+| Intro display/sounds        |
+| - PUSND                     |
+| - Show ID (IDDIs)           |
+| - Show MAGS (MAGDIS)        |
+| - Countdown 9..1            |
++-----------------------------+
+   |
+   v
++=============================+
+||          MAINLP           ||
++=============================+
+   |   poll IN(4) trigger bit
+   |------------------------------ yes ------------------------------.
+   |                                                                  |
+  no                                                                  v
+   |                                                      +--------------------+
+   |                                                      | GUNSHT             |
+   |                                                      | - SHEL==0? -> SHTRTN
+   |                                                      | - OUT(7), CODE     |
+   |                                                      | - Dec SHEL unless  |
+   |                                                      |   unlimited (0xE6) |
+   |                                                      | - DISSET/DISP      |
+   |                                                      | - Firing tone      |
+   |                                                      +--------------------+
+   |                                                                  |
+   |                                                                  v
+   |                                                       back to MAINLP
+   |
+   |  poll IN(1) bit6  (reload/shield button)
+   |-------------- pressed --------------------.
+   |                                            v
+   |                                +----------------------+
+   |                                | RLSHL                |
+   |                                | - SHEL>0  -> SHIELD  |
+   |                                | - SHEL==0 -> reload  |
+   |                                |   • dec MAGS (unless |
+   |                                |     unlimited 0xE6)  |
+   |                                |   • refill SHEL (6 or|
+   |                                |     30 per DIP)      |
+   |                                +----------------------+
+   |                                            |
+   |                                            v
+   |                                  +------------------+
+   |                                  | SHIELD (hold)    |
+   |                                  | - While held:    |
+   |                                  |   dec SHDLFT     |
+   |                                  |   tone feedback  |
+   |                                  +------------------+
+   |                                            |
+   |                                            v
+   '------------------------------------ back to MAINLP
+
+   (Display refresh runs inside calls: CALDIS/CDIS/DISPMP etc.)
+
+```
+
+**INT (0038) — hit detection / start-on-first-int**
+
+```
+INT ->
++-----------------------------+
+| DEATH                       |
++-----------------------------+
+   |
+   | Read Port 4 -> READ
+   |  |
+   |  +-- RUNING==0 ? ---- yes ---> set RUNING=1, RETI
+   |  |
+  no  v
++-----------------------------+
+| Decode attacker ID (READ)   |
+| THITS++ (cap if DIP says)   |
+| TABLE[ID]++                 |
+| DTHSND (death sound)        |
+| Save STATUS -> STATBU       |
+| Flash: attacker ID, THITS   |
+| Restore STATUS              |
+| Show SHEL count             |
++-----------------------------+
+   |
+   v
+RETI
+```
+
+**NMI (0066) — game timer**
+
+```
+NMI ->
++-----------------------------+
+| TIMER                       |
++-----------------------------+
+   |
+   +-- RUNING==1 ? -- yes --> TIME--
+   |                             |
+   |                             +-- TIME==0 ? -- yes --> END
+   |                                               |
+   |                                               v
+   |                                   +-------------------------+
+   |                                   | END                     |
+   |                                   | - DI, stop updates      |
+   |                                   | - Clear display/speaker |
+   |                                   | - ENDSND x6             |
+   |                                   | - Show THITS            |
+   |                                   | - REPORT TABLE per-ID   |
+   |                                   |   (IDDIs/HITDIS)        |
+   |                                   +-------------------------+
+   |                                               |
+   |                                               v
+   |                                           RST 00 (reset flow)
+   |
+  no / after TIME--:
+   v
+RETN
+```
+
+**Display & sound helpers (called from above)**
+
+```
+DISP / DISDLY / DISPMP  -> multiplex LEFT/RIGHT/LEDS via OUT(2) and STATUS bits on OUT(0)
+B7SC / SEGDAT           -> 7-seg font lookup
+DISSET                  -> A -> decimal -> LEFT/RIGHT digits
+PUSND / DTHSND / ENDSND -> tones via OUT(0) timing loops
+REPORT                  -> walk TABLE[ID], show ID then its count
+```
+
+Plain description folded in: this is a small real-time game controller that scans inputs (trigger/reload), transmits a fire code, counts ammo/magazines, handles shield/reload, processes hit interrupts to tally attacker IDs, runs a match timer on NMI, and multiplexes a two-digit 7-segment plus LEDs with tones.
+
+Two small instances
+
+* Press trigger with shells left → `GUNSHT` sends `CODE` on Port 7, decrements `SHEL`, beeps, refreshes digits, returns to `MAINLP`.
+* Opponent hits you → `DEATH` (INT) decodes their ID from Port 4, increments `TABLE[ID]` and `THITS`, plays death tone, flashes their ID and your total, then resumes.
+
