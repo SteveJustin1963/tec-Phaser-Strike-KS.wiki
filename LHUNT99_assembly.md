@@ -89,21 +89,19 @@ SEGDAT: DB 0EEH,028H,0CDH,06DH,02BH,067H,0E7H,02CH
         DB 0EFH,06FH,0AFH,0E3H,0C6H,0E9H,0C7H,087H  ; 0..F
 ```
 
----
-
+ 
 ## Build/Use Notes
 - Interrupt mode 1; NMI used for the game clock; main INT used for “hit” events.
 - Ports 0 & 2 implement display multiplex; keep delays (`DISDLY`) balanced for brightness.
 - DIP combinations decide: magazines, shells per mag (6 or 30), team LED, ID bits, shield enable.
 - Unlimited shells/mags paths use sentinel 0xE6 checks (see `GUNSHT`, `RLSHL`).
 
----
+ 
 
 ## Files
 - Cleaned assembly listing: `LHUNT99_extracted.asm` (best‑effort parse from PDF)
 - Raw text dump: `LHUNT99_assembly_raw.txt`
-
-```
+ 
 
  
 # LHUNT99 (Z80) — ASCII Flow Chart
