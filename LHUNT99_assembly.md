@@ -105,9 +105,10 @@ SEGDAT: DB 0EEH,028H,0CDH,06DH,02BH,067H,0E7H,02CH
 
 ```
 
-# ////
-Here’s a compact ASCII flow chart of the LHUNT99 Z80 firmware. It shows the three big paths: **startup/main loop**, **INT hit handler**, and **NMI timer**.
+ 
+# LHUNT99 (Z80) — ASCII Flow Chart
 
+## Startup / Main Loop
 ```
 RESET (0000) 
    |
@@ -183,11 +184,9 @@ RESET (0000)
    '------------------------------------ back to MAINLP
 
    (Display refresh runs inside calls: CALDIS/CDIS/DISPMP etc.)
-
 ```
 
-**INT (0038) — hit detection / start-on-first-int**
-
+## INT (0038) — Hit Detection / Start-on-First-INT
 ```
 INT ->
 +-----------------------------+
@@ -214,8 +213,7 @@ INT ->
 RETI
 ```
 
-**NMI (0066) — game timer**
-
+## NMI (0066) — Game Timer
 ```
 NMI ->
 +-----------------------------+
@@ -245,8 +243,7 @@ NMI ->
 RETN
 ```
 
-**Display & sound helpers (called from above)**
-
+## Display & Sound Helpers
 ```
 DISP / DISDLY / DISPMP  -> multiplex LEFT/RIGHT/LEDS via OUT(2) and STATUS bits on OUT(0)
 B7SC / SEGDAT           -> 7-seg font lookup
@@ -255,10 +252,6 @@ PUSND / DTHSND / ENDSND -> tones via OUT(0) timing loops
 REPORT                  -> walk TABLE[ID], show ID then its count
 ```
 
-Plain description folded in: this is a small real-time game controller that scans inputs (trigger/reload), transmits a fire code, counts ammo/magazines, handles shield/reload, processes hit interrupts to tally attacker IDs, runs a match timer on NMI, and multiplexes a two-digit 7-segment plus LEDs with tones.
-
-Two small instances
-
-* Press trigger with shells left → `GUNSHT` sends `CODE` on Port 7, decrements `SHEL`, beeps, refreshes digits, returns to `MAINLP`.
-* Opponent hits you → `DEATH` (INT) decodes their ID from Port 4, increments `TABLE[ID]` and `THITS`, plays death tone, flashes their ID and your total, then resumes.
-
+## Two Small Instances
+- Press trigger with shells left → `GUNSHT` sends `CODE` on Port 7, decrements `SHEL`, beeps, refreshes digits, returns to `MAINLP`.
+- Opponent hits you → `DEATH` (INT) decodes their ID from Port 4, increments `TABLE[ID]` and `THITS`, plays death tone, flashes their ID and your total, then resumes.
