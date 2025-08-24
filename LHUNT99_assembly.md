@@ -261,3 +261,125 @@ REPORT                  -> walk TABLE[ID], show ID then its count
 ## Two Small Instances
 - Press trigger with shells left → `GUNSHT` sends `CODE` on Port 7, decrements `SHEL`, beeps, refreshes digits, returns to `MAINLP`.
 - Opponent hits you → `DEATH` (INT) decodes their ID from Port 4, increments `TABLE[ID]` and `THITS`, plays death tone, flashes their ID and your total, then resumes.
+
+
+///
+
+# LHUNT99 (Z80) — What this Program Teaches
+
+This ROM is a compact lesson in old-school embedded design. Here are the most interesting takeaways—and what they teach.
+
+---
+
+## 1) Multiplexing displays with almost no hardware
+- Routines `DISP` / `DISDLY` / `DISPMP` scan two 7-segment digits **and** the LED bank by time-sharing the same lines (Port 0 = digit/LED select + speaker, Port 2 = segment data).
+- Brightness is controlled by **software duty cycle**: `LD B,20h` + `DJNZ` loops stretch the on-time (simple PWM by delay).
+
+**Why it matters:** Drive multiple displays over few pins; set brightness purely in software.
+
+---
+
+## 2) Decimal conversion without a divide instruction
+- `HTDC` computes tens/ones by **repeated subtraction** of `0x0A` into a counter.
+- Result goes to `DISSET`, which maps the two digits to segment codes via the `SEGDAT` table.
+
+**Why it matters:** Classic trick on CPUs without hardware divide—compact, predictable timing.
+
+---
+
+## 3) Efficient 8-bit table indexing
+A tight pattern used in `B7SC`:
+```asm
+LD  HL,0080h   ; base of SEGDAT
+ADD A,L        ; index in A
+LD  L,A        ; HL now points to entry
+LD  A,(HL)     ; fetch segment byte
+```
+
+**Why it matters:** Fast, zero-carry 8-bit “index add” without `ADD HL,BC`.
+
+---
+
+## 4) Sound by bit-banging shared pins
+- Tones (`PUSND`, `DTHSND`, `ENDSND`, and `FSLOOP`) toggle Port 0 bits inside timing loops while the display is being scanned.
+
+**Why it matters:** Multi-use of the same latch lines—**audio + display**—a neat resource-sharing pattern when pins are scarce.
+
+---
+
+## 5) IM 1 + NMI: two interrupt classes with different jobs
+- **NMI (0066 → `TIMER`)** decrements `TIME` and ends the match (`END`) when it hits zero.
+- **Maskable INT (0038 → `DEATH`)** handles “you’ve been hit” events and also **starts** the game on the *first* interrupt by setting `RUNING = 1`.
+
+**Why it matters:** Split time-critical periodic work (NMI) from event-driven work (INT), and use INT to gate the system into “running” state.
+
+---
+
+## 6) Defensive coding with parity bits
+Transmit path ensures even parity on the one-byte fire `CODE`:
+```asm
+RLA           ; mix bits
+OR  1         ; force framing bit
+JP  PE, FIRECD
+SET 5,A       ; else force even parity by flipping bit 5
+; store A -> CODE
+```
+
+**Why it matters:** Tiny, cheap **error detection**—perfect for a noisy IR link.
+
+---
+
+## 7) DIP-switch configuration = one ROM, many products
+- `P5DATA`/`P6DATA` (from `IN (5)`/`IN (6)`) set:
+  - **Team color** (STATUS bit 3 vs 4),
+  - **Magazines** and **shells per mag** (6 or 30),
+  - **Shield** enable/charge,
+  - **Player ID**,
+  - **Match time** (base + bit-selected adds).
+
+**Why it matters:** Manufacturing trick—**feature matrix** from the same firmware, no reflash.
+
+---
+
+## 8) Clever sentinel values for “unlimited”
+- `0xE6` is used as a magic value for **unlimited shells/mags** (checked throughout `GUNSHT` and reload paths).
+
+**Why it matters:** Sentinels avoid special-case branches or extra flags; they fold mode into the data.
+
+---
+
+## 9) Minimal UI, maximal UX
+- **Two digits** + **team LEDs** + **tones** drive the whole game:
+  - Startup: show ID and magazines, then a **9→1** countdown.
+  - During play: digits show shells; special patterns signal “no shells” or unlimited.
+  - On death: flash **attacker ID** and your **total hits**.
+  - On timeout: end tones, show totals, then `REPORT` iterates the per-ID table.
+
+**Why it matters:** A masterclass in **information design** on ultra-constrained hardware.
+
+---
+
+## 10) Interrupt hygiene on an 8-bit CPU
+- ISRs push/pop live registers, use `RETI`/`RETN` correctly, and use `DI` only where truly necessary (e.g., `END`, `SHIELD`).
+
+**Why it matters:** Teaches clean separation of periodic timing (NMI) from asynchronous events (INT).
+
+---
+
+## 11) Reusable game-logic patterns
+- **Start-on-first-event:** RUNING flips to 1 on the first INT.
+- **Software rate limiting:** brightness and pitch are delay-based—easy to port.
+- **End-of-game reporting:** a fixed-size `TABLE` indexed by `attacker ID` is a compact scoreboard.
+
+---
+
+## 12) Hardware abstraction via bitfields
+- `STATUS` packs digit/LED select, speaker, and team/drive bits; routines `SET 0/1/2,A` strobe specific planes.
+
+**Why it matters:** Proto-GPIO “pin maps”; shows how to **pack multiple roles** into one port.
+
+---
+
+## Two “apply it today” ideas
+- Port the **display + sound** scheme to an AVR/ARM dev board: reuse `DISDLY`-style loops to PWM brightness while toggling a speaker pin.
+- Reuse the **parity-enforced code** trick for any one-byte RF/IR link—cheap integrity without CRC hardware.
